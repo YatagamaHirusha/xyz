@@ -98,9 +98,11 @@ export default function DiscoverPage() {
   return (
     <div className="discover">
       <header className="discover__header">
-        <h1 style={{ marginBottom: '0.25rem' }}>Today’s matches</h1>
-        <p className="muted" style={{ margin: 0 }}>
-          A small, considered set. Quality over quantity — we’ll have more for you tomorrow.
+        <p className="eyebrow">Today’s set</p>
+        <h1 className="discover__title">A few people, considered.</h1>
+        <p className="discover__lede">
+          Quality over quantity. Come back tomorrow for a fresh, small set —
+          chosen with care, not by an endless scroll.
         </p>
       </header>
 
@@ -166,7 +168,12 @@ function CandidateCard({
   disabled?: boolean;
 }) {
   const photo = candidate.photos[0];
-  const compatPercent = Math.round(candidate.compatibilityScore * 100);
+  const hasCompat =
+    typeof candidate.compatibilityScore === 'number' &&
+    !!candidate.compatibilityExplanation;
+  const compatPercent = hasCompat
+    ? Math.round((candidate.compatibilityScore as number) * 100)
+    : null;
 
   return (
     <article className={`candidate-card${disabled ? ' candidate-card--disabled' : ''}`}>
@@ -194,13 +201,28 @@ function CandidateCard({
       </div>
 
       <div className="candidate-card__body">
-        <div className="compat">
-          <span className="compat__pill">{compatPercent}% compatible</span>
-        </div>
-
-        <div className="compat__explanation">
-          <p style={{ margin: 0 }}>{candidate.compatibilityExplanation}</p>
-        </div>
+        {hasCompat ? (
+          <div className="compat">
+            <div className="compat__readout" aria-hidden>
+              <span className="compat__number">{compatPercent}</span>
+              <span className="compat__sup">%</span>
+            </div>
+            <div className="compat__meta">
+              <p className="eyebrow compat__label">Compatibility</p>
+              <p className="compat__explanation">
+                {candidate.compatibilityExplanation}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="compat compat--missing">
+            <p className="eyebrow compat__label">Compatibility</p>
+            <p className="compat__explanation">
+              <Link to="/onboarding/questionnaire">Complete the questionnaire</Link>{' '}
+              to see how the two of you fit.
+            </p>
+          </div>
+        )}
 
         <p className="candidate-card__bio">{candidate.bio}</p>
 

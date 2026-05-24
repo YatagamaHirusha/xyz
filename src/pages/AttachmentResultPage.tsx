@@ -52,26 +52,43 @@ export default function AttachmentResultPage() {
 
   const copy = ATTACHMENT_COPY[profile.style];
 
+  // Split the title to italicise the second word for an editorial feel
+  // (e.g. "Securely / attached"). Falls back to the whole string if there's
+  // no space — copy is currently always two words.
+  const [firstWord, ...restWords] = copy.title.split(' ');
+  const restTitle = restWords.join(' ');
+
   return (
     <div className="result">
-      <p className="muted">Your attachment style</p>
-      <h1 className="result__title">{copy.title}</h1>
-      <p className="result__tagline">{copy.tagline}</p>
+      <header className="result__hero">
+        <p className="eyebrow">Your attachment style</p>
+        <h1 className="result__title">
+          {firstWord}
+          {restTitle && (
+            <>
+              {' '}
+              <span className="result__title-em">{restTitle}</span>
+            </>
+          )}
+        </h1>
+        <p className="result__tagline">{copy.tagline}</p>
+        <div className="result__hero-rule" aria-hidden />
+      </header>
 
-      <section className="card result__section">
+      <section className="result__section">
         <h2>What this usually looks like</h2>
         <p>{copy.description}</p>
       </section>
 
-      <section className="card result__section">
+      <section className="result__section">
         <h2>What tends to feel good</h2>
         <p>{copy.whatHelps}</p>
       </section>
 
-      <section className="card result__section result__section--accent">
+      <section className="result__section result__section--accent">
         <h2>How Kindred uses this</h2>
         <p>{copy.howKindredUsesIt}</p>
-        <p className="muted result__privacy">
+        <p className="result__privacy">
           Your raw answers and scores stay private. Other people only ever see a
           plain-language note about how the two of you might fit.
         </p>

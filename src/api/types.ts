@@ -127,9 +127,13 @@ export interface MatchCandidate {
   relationshipGoal: RelationshipGoal;
 
   // 0..1 computed compatibility. Plain number used for ordering only.
-  compatibilityScore: number;
-  // Plain-language explanation. NEVER expose raw attachment scores of the other user.
-  compatibilityExplanation: string;
+  // Optional: absent when the current user hasn't completed the questionnaire
+  // yet (we can't compute compatibility against an unknown profile). The UI
+  // shows a "complete your questionnaire" hint in that case.
+  compatibilityScore?: number;
+  // Plain-language explanation. NEVER expose raw attachment scores of the
+  // other user. Optional alongside `compatibilityScore`.
+  compatibilityExplanation?: string;
   // True when this candidate's privacy setting wants their photos blurred until a
   // mutual match. The server has already done any masking it needs to — the UI
   // just applies a visual blur on top.

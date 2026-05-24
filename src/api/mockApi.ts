@@ -33,6 +33,7 @@ import {
   type User,
 } from './types';
 import { buildCoachReply } from './coachReplies';
+import { computeCompatibility } from './compatibility';
 
 // ---------- helpers ----------
 
@@ -66,7 +67,33 @@ const seedPhotos = (seed: number): Photo[] => [
   { id: newId(), url: `https://i.pravatar.cc/600?img=${seed}`, order: 0 },
 ];
 
-const seedCandidates: MatchCandidate[] = [
+/**
+ * Internal candidate record. Carries the candidate's *real* attachment
+ * profile alongside their public profile. The `_attachment` field is the
+ * server's data — it MUST NEVER be returned to the client. The `toPublic()`
+ * mapper below is the only place that constructs a `MatchCandidate`, and
+ * it is structured so that adding new private fields here cannot
+ * accidentally leak them into the public DTO.
+ */
+interface SeedCandidate {
+  candidateId: ID;
+  displayName: string;
+  age: number;
+  city: string;
+  bio: string;
+  photos: Photo[];
+  languages: MatchCandidate['languages'];
+  relationshipGoal: MatchCandidate['relationshipGoal'];
+  photosBlurred?: boolean;
+  // ----- Server-private -----
+  _attachment: AttachmentProfile;
+}
+
+// Spread of attachment profiles across the four prototypes so the demo
+// shows the engine producing *different* compatibility outcomes depending
+// on the current user's own profile. Numbers are illustrative; in a real
+// system these come from each candidate's own questionnaire submission.
+const seedCandidates: SeedCandidate[] = [
   {
     candidateId: 'cand-amaya',
     displayName: 'Amaya',
@@ -76,9 +103,13 @@ const seedCandidates: MatchCandidate[] = [
     photos: seedPhotos(32),
     languages: ['EN', 'SI'],
     relationshipGoal: 'SERIOUS',
-    compatibilityScore: 0.86,
-    compatibilityExplanation:
-      'You both tend to feel safe getting close to a partner. Likely an easy, warm rhythm together.',
+    _attachment: {
+      // Securely attached.
+      anxietyScore: 0.22,
+      avoidanceScore: 0.18,
+      style: 'SECURE',
+      computedAt: nowIso(),
+    },
   },
   {
     candidateId: 'cand-dilani',
@@ -89,9 +120,13 @@ const seedCandidates: MatchCandidate[] = [
     photos: seedPhotos(45),
     languages: ['EN', 'SI', 'TA'],
     relationshipGoal: 'EXPLORING',
-    compatibilityScore: 0.74,
-    compatibilityExplanation:
-      'Your communication styles complement each other. Expect honest conversations early on.',
+    _attachment: {
+      // Anxious-leaning: wants reassurance, comfortable with closeness.
+      anxietyScore: 0.72,
+      avoidanceScore: 0.28,
+      style: 'ANXIOUS',
+      computedAt: nowIso(),
+    },
   },
   {
     candidateId: 'cand-thilini',
@@ -103,11 +138,82 @@ const seedCandidates: MatchCandidate[] = [
     languages: ['EN', 'SI'],
     relationshipGoal: 'EXPLORING',
     photosBlurred: true,
-    compatibilityScore: 0.69,
-    compatibilityExplanation:
-      'You value space and independence in similar ways. Connection can grow gradually without pressure.',
+    _attachment: {
+      // Avoidant-leaning: values independence, slower to open up.
+      anxietyScore: 0.24,
+      avoidanceScore: 0.71,
+      style: 'AVOIDANT',
+      computedAt: nowIso(),
+    },
+  },
+  {
+    candidateId: 'cand-priya',
+    displayName: 'Priya',
+    age: 28,
+    city: 'Jaffna',
+    bio: 'Documentary filmmaker. Three cats. Quiet evenings, loud opinions.',
+    photos: seedPhotos(20),
+    languages: ['EN', 'TA'],
+    relationshipGoal: 'SERIOUS',
+    _attachment: {
+      // Fearful: wants closeness AND fears it.
+      anxietyScore: 0.68,
+      avoidanceScore: 0.66,
+      style: 'FEARFUL',
+      computedAt: nowIso(),
+    },
+  },
+  {
+    candidateId: 'cand-saman',
+    displayName: 'Saman',
+    age: 31,
+    city: 'Negombo',
+    bio: 'Civil engineer. Surfs at Arugam Bay when work allows. Honest to a fault.',
+    photos: seedPhotos(15),
+    languages: ['EN', 'SI'],
+    relationshipGoal: 'EXPLORING',
+    _attachment: {
+      // Solidly secure — should rank near the top for most users.
+      anxietyScore: 0.18,
+      avoidanceScore: 0.24,
+      style: 'SECURE',
+      computedAt: nowIso(),
+    },
   },
 ];
+
+/**
+ * Build the public-safe `MatchCandidate` DTO. This is the ONLY place that
+ * crosses the privacy boundary. The candidate's `_attachment` is consumed
+ * here to compute `compatibilityScore` / `compatibilityExplanation`, and is
+ * deliberately never copied onto the returned object.
+ *
+ * If `me` is null (the current user hasn't completed the questionnaire),
+ * we omit the compatibility fields entirely. The UI degrades gracefully.
+ */
+function toPublicCandidate(
+  c: SeedCandidate,
+  me: AttachmentProfile | null,
+): MatchCandidate {
+  const base: MatchCandidate = {
+    candidateId: c.candidateId,
+    displayName: c.displayName,
+    age: c.age,
+    city: c.city,
+    bio: c.bio,
+    photos: c.photos,
+    languages: c.languages,
+    relationshipGoal: c.relationshipGoal,
+    photosBlurred: c.photosBlurred,
+  };
+  if (!me) return base;
+  const { score, explanation } = computeCompatibility(me, c._attachment);
+  return {
+    ...base,
+    compatibilityScore: score,
+    compatibilityExplanation: explanation,
+  };
+}
 
 const store: Store = {
   currentUserId: null,
@@ -459,19 +565,34 @@ export const mockApi: Api = {
 
   // ----- Matching -----
   async getDiscover(query?: DiscoverQuery): Promise<MatchCandidate[]> {
-    requireAuth();
+    const user = requireAuth();
     // Discover is intentionally a small daily set — quality over quantity.
     // Cap defaults to 5; callers may pass a smaller limit but never larger.
     const DAILY_CAP = 5;
     const alreadyMatchedIds = new Set(store.matches.map((m) => m.otherUserId));
-    const visible = seedCandidates.filter(
+    const eligible = seedCandidates.filter(
       (c) =>
         !store.passedCandidateIds.has(c.candidateId) &&
         !store.likedCandidateIds.has(c.candidateId) &&
         !alreadyMatchedIds.has(c.candidateId),
     );
+
+    // Compute compatibility against the *current user's* attachment profile.
+    // If they haven't taken the questionnaire yet, we still return
+    // candidates (in original order) but without scores — the UI shows a
+    // "complete your questionnaire" hint instead of a percentage.
+    const myAttachment = store.attachments.get(user.id) ?? null;
+    const publicCandidates = eligible.map((c) => toPublicCandidate(c, myAttachment));
+
+    if (myAttachment) {
+      // Sort by computed score, descending. Ties keep stable order.
+      publicCandidates.sort(
+        (a, b) => (b.compatibilityScore ?? 0) - (a.compatibilityScore ?? 0),
+      );
+    }
+
     const limit = Math.min(query?.limit ?? DAILY_CAP, DAILY_CAP);
-    return wait(visible.slice(0, limit));
+    return wait(publicCandidates.slice(0, limit));
   },
 
   async like(candidateId: ID): Promise<LikeOutcome> {
