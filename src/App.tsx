@@ -1,8 +1,9 @@
-import { Navigate, Routes, Route } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout';
 import NotFoundPage from './pages/NotFoundPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+import LandingPage from './pages/LandingPage';
 import QuestionnairePage from './pages/QuestionnairePage';
 import AttachmentResultPage from './pages/AttachmentResultPage';
 import ProfileSetupPage from './pages/ProfileSetupPage';
@@ -12,12 +13,23 @@ import MatchesPage from './pages/MatchesPage';
 import ChatPage from './pages/ChatPage';
 import CoachPage from './pages/CoachPage';
 import { AuthProvider } from './auth/AuthContext';
-import { RequireAuth, RequireGuest } from './auth/guards';
+import { PublicHome, RequireAuth, RequireGuest } from './auth/guards';
 
 export default function App() {
   return (
     <AuthProvider>
       <Routes>
+        {/* Public landing page. Authenticated users get redirected into the
+            app by PublicHome so this URL doubles as a "home" shortcut. */}
+        <Route
+          path="/"
+          element={
+            <PublicHome>
+              <LandingPage />
+            </PublicHome>
+          }
+        />
+
         {/* Public auth routes */}
         <Route element={<RequireGuest />}>
           <Route path="/login" element={<LoginPage />} />
@@ -27,7 +39,6 @@ export default function App() {
         {/* Authenticated app */}
         <Route element={<RequireAuth />}>
           <Route element={<Layout />}>
-            <Route index element={<Navigate to="/discover" replace />} />
             <Route path="/discover" element={<DiscoverPage />} />
             <Route path="/matches" element={<MatchesPage />} />
             <Route path="/chat/:matchId" element={<ChatPage />} />
